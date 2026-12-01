@@ -1,30 +1,98 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 
+function getLocalDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function stringToSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randInt(rng, min, max) {
+  return Math.floor(rng() * (max - min + 1)) + min;
+}
+
+function shuffleWithRng(items, rng) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function gerarPerguntasDoDia(dateKey, quantidade = 3) {
+  const rng = createRng(stringToSeed(dateKey));
+  const perguntas = [];
+
+  for (let i = 0; i < quantidade; i++) {
+    const operador = rng() < 0.5 ? '+' : '-';
+    let n1, n2, resp;
+
+    if (operador === '+') {
+      n1 = randInt(rng, 12, 75);
+      n2 = randInt(rng, 8, 45);
+      resp = n1 + n2;
+    } else {
+      n1 = randInt(rng, 30, 99);
+      n2 = randInt(rng, 10, n1 - 5);
+      resp = n1 - n2;
+    }
+
+    const distratores = new Set();
+    const offsets = shuffleWithRng([-10, -5, -3, -2, 2, 3, 5, 10], rng);
+
+    for (const delta of offsets) {
+      const candidato = resp + delta;
+      if (candidato >= 0 && candidato !== resp) {
+        distratores.add(candidato);
+      }
+      if (distratores.size === 2) break;
+    }
+
+    let fallback = 1;
+    while (distratores.size < 2) {
+      const candidato = resp + fallback;
+      if (candidato !== resp) distratores.add(candidato);
+      fallback += 1;
+    }
+
+    const op = shuffleWithRng([resp, ...distratores], rng);
+    perguntas.push({ n1, n2, operador, resp, op });
+  }
+
+  return perguntas;
+}
+
 export default function DailyModeScreen({ navigation }) {
-  const hoje = new Date().toLocaleDateString('pt-BR');
+  const agora = new Date();
+  const hoje = agora.toLocaleDateString('pt-BR');
+  const dateKey = getLocalDateKey(agora);
 
   const [estagio, setEstagio] = useState('inicio');
   const [perguntaAtual, setPerguntaAtual] = useState(0);
 
-  // Banco de desafios diários (indexado pelo dia do mês)
-  const bancoDeDesafios = {
-    1: [
-      { n1: 47, n2: 38, operador: '+', resp: 85, op: [85, 83, 87] },
-      { n1: 92, n2: 45, operador: '-', resp: 47, op: [43, 47, 52] },
-      { n1: 29, n2: 15, operador: '+', resp: 44, op: [44, 42, 46] },
-    ],
-    2: [
-      { n1: 50, n2: 25, operador: '+', resp: 75, op: [70, 75, 80] },
-      { n1: 60, n2: 20, operador: '-', resp: 40, op: [30, 40, 50] },
-      { n1: 12, n2: 5, operador: '+', resp: 17, op: [15, 17, 19] },
-    ],
-    // Adicione mais dias aqui conforme desejar (ex: 3, 4, 5...)
-  };
-
-  // Pega o dia atual do mês (ex: 20) e seleciona os exercícios do dia (ou usa o dia 1 como padrão se não existir)
-  const diaDoMes = new Date().getDate();
-  const perguntasDoDia = bancoDeDesafios[diaDoMes] || bancoDeDesafios[1];
+  const perguntasDoDia = useMemo(() => gerarPerguntasDoDia(dateKey, 3), [dateKey]);
 
   const iniciarDesafio = () => {
     setPerguntaAtual(0);
@@ -128,7 +196,7 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 24, fontWeight: 'bold', color: '#f1c40f', marginBottom: 10 },
   subtitulo: { fontSize: 16, color: '#bdc3c7', marginBottom: 10 },
   pergunta: { fontSize: 28, fontWeight: 'bold', color: '#fff', marginVertical: 20, textAlign: 'center' },
-  descricao: { fontSize: 16, color: '#ecf0f1', textAlign: 'center', marginBottom: 20, lineHeight: 22 },
+  descricao: { fontSize: 16, color: '#ecf0f1', textAlignItems: 'center', marginBottom: 20, lineHeight: 22 },
   opcoesContainer: { width: '100%' },
   botaoOpcao: { backgroundColor: '#1abc9c', paddingVertical: 14, borderRadius: 10, alignItems: 'center', marginVertical: 6 },
   textoOpcao: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
